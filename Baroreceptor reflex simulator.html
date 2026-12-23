@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Baroreceptor reflex simulator</title>
+<meta name="claude:search" content="Interactive physiology simulation of the arterial baroreceptor reflex. Change blood volume, vascular resistance or clamp the pressure, and watch aortic pressure, nerve spikes, vagal and sympathetic activity and heart rate respond live. Includes hypertensive resetting, carotid massage, nerve section, the four phases of the Valsalva manoeuvre and the diving reflex. Blue oscilloscope look with yellow traces.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0b1722);--ink:light-dark(#10202e,#e8f0f6);--mute:light-dark(#4b5d6c,#a3b6c5);--line:light-dark(#cfd8df,#2b4152);--field:light-dark(#14588f,#0e3f69);--ctl:light-dark(#ffe94d,#ffe94d);--blue:light-dark(#1f62bd,#6fb0ff);--org:light-dark(#c95f00,#ffa23d);--vag:light-dark(#d01f2b,#ff7d80);--sym:light-dark(#4f7d0c,#a9d653)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,Arial,sans-serif;overflow-x:clip}
+.band{padding:clamp(20px,3vw,36px) max(16px,calc((100vw - 1240px)/2))}
+h1{font-size:clamp(28px,4vw,42px);line-height:1.05;margin:0;font-weight:700}h2{font-size:19px;line-height:1.25;margin:0 0 4px}
+p{margin:0;max-width:70ch}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<style>
+.top{background:var(--field);color:#fff}
+.head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+.nums{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px 16px;margin:0 0 14px}
+.nums div{font-size:14px;line-height:1.3}.nums b{display:block;white-space:nowrap;font-size:clamp(26px,4vw,42px);line-height:1.05;font-variant-numeric:tabular-nums}
+.stage{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:20px}
+#scope{width:100%;height:100%;min-height:290px;display:block}.sw{position:relative;height:100%;min-height:290px}.sw canvas{position:absolute;inset:0}
+#body{width:100%;display:block}#body text{fill:#fff;font-size:15px}
+button{font:500 16px Archivo,Arial,sans-serif;min-height:44px;padding:8px 14px;border-radius:6px;cursor:pointer;border:1.5px solid var(--line);background:transparent;color:inherit}
+button:focus-visible,input:focus-visible{outline:3px solid var(--org);outline-offset:2px}
+.top button{border-color:#fff9}button[aria-pressed=true]{background:var(--ctl);color:#10202e;border-color:var(--ctl)}
+@media(max-width:620px){.stage{grid-template-columns:minmax(0,1fr)}.nums{grid-template-columns:repeat(3,minmax(0,1fr))}}
+</style>
+<header class="band top">
+ <div class="head"><h1>Baroreceptor reflex simulator</h1><button id="play" type="button">Pause</button></div>
+ <div class="nums">
+  <div><b id="nM">95</b>mean arterial pressure, mm Hg</div><div><b id="nF">50%</b>baroreceptor firing</div><div style="color:#ffb3ae"><b id="nV">49%</b>vagal activity</div><div style="color:#c9ee7c"><b id="nS">51%</b>sympathetic activity</div><div><b id="nH">72</b>heart rate, beats/min</div>
+ </div>
+ <p style="font-size:14px;margin:0 0 14px">Arrows show whether each value is above or below healthy rest. No arrow means about the same.</p>
+ <div class="stage">
+  <div class="sw"><canvas id="scope" role="img" aria-label="Live traces of aortic pressure and afferent nerve spikes"></canvas></div>
+  <svg id="body" viewBox="0 0 520 390" role="img" aria-label="Reflex loop: carotid sinus and aortic arch signal the medulla, which drives the heart and arterioles">
+   <path id="ao" d="M175 300V205C175 140 275 140 275 205V385" fill="none" stroke="#7d1420"/>
+   <path id="aoi" d="M175 300V205C175 140 275 140 275 205V385" fill="none" stroke="#e0444c"/>
+   <path id="ca" d="M205 160C196 120 190 90 176 8" fill="none" stroke="#7d1420"/><path id="cai" d="M205 160C196 120 190 90 176 8" fill="none" stroke="#e0444c"/>
+   <ellipse id="si" cx="188" cy="75" rx="14" ry="22" fill="#e0444c" stroke="#7d1420" stroke-width="4"/>
+   <g id="he"><path d="M175 372C120 345 98 312 112 286C124 264 156 264 175 288C196 262 232 268 236 296C240 326 212 354 175 372Z" fill="#b5202c"/><path d="M175 372C120 345 98 312 112 286C118 275 128 270 139 270C122 300 140 342 175 372Z" fill="#8a1521"/></g>
+   <g transform="translate(446 292)"><circle id="ar" fill="#e79a86" stroke="#7d1420" stroke-width="3" r="44"/><circle id="lu" fill="#c42a36" r="24"/></g>
+   <path d="M322 20C360 4 422 8 436 34C444 60 420 74 408 84C404 104 398 116 380 118C360 118 356 100 352 86C322 78 304 44 322 20Z" fill="#f3d3c4" stroke="#b98370" stroke-width="3"/><text x="380" y="52" text-anchor="middle" style="fill:#3a1c12">Medulla</text>
+   <g fill="none" stroke-width="3.5" stroke-linecap="round">
+    <path id="a1" d="M204 72C245 40 285 34 316 38" stroke="#ffe94d"/><path id="a2" d="M250 158C275 120 295 84 324 64" stroke="#ffe94d"/>
+    <path id="v1" d="M362 112C350 200 330 330 226 322" stroke="#ff9d97"/>
+    <path id="s1" d="M396 112C404 170 420 210 436 246" stroke="#b9e363"/><path id="s2" d="M400 150C392 250 370 372 212 346" stroke="#b9e363"/>
+   </g><g id="tri" opacity="0"><path id="t5" d="M498 78C492 52 466 42 438 42" fill="none" stroke="#fff" stroke-width="3.5" stroke-linecap="round"/><text x="516" y="98" text-anchor="end">Face (nerve V)</text></g><path id="cut" d="M268 24l18 26m0-26l-18 26M276 90l18 26m0-26l-18 26" stroke="#fff" stroke-width="5" hidden/>
+   <g id="dots"></g>
+   <text x="166" y="72" text-anchor="end">Carotid sinus</text><text x="166" y="92" text-anchor="end">(nerve IX)</text><text x="152" y="190" text-anchor="end">Aortic arch</text><text x="152" y="210" text-anchor="end">(nerve X)</text>
+   <text x="350" y="152" text-anchor="end" style="fill:#ffb3ae">Vagus</text><text x="428" y="176" style="fill:#c9ee7c">Sympathetic</text><text x="446" y="358" text-anchor="middle">Arteriole</text><text x="92" y="340" text-anchor="end">Heart</text>
+  </svg>
+ </div>
+</header>
+<style>
+.ctl{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:24px;border-bottom:1px solid var(--line)}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 12px}
+label{display:flex;justify-content:space-between;gap:12px;font-weight:500}output{font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;height:44px;margin:0;accent-color:var(--blue);display:block}
+fieldset{border:0;padding:0;margin:0}fieldset:disabled{opacity:.45}#say{min-height:6em}
+@media(max-width:620px){.ctl{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="band ctl">
+ <div><h2>Run an experiment</h2><div class="chips" id="exp"></div><p id="say" aria-live="polite"></p></div>
+ <div>
+  <h2>Or set it yourself</h2>
+  <fieldset id="load"><label for="vol">Blood volume and venous return<output id="oV"></output></label><input id="vol" type="range" min="50" max="140" value="100">
+  <label for="res">Vascular resistance (before reflex)<output id="oR"></output></label><input id="res" type="range" min="60" max="160" value="100"></fieldset>
+  <label for="mid">Baroreceptor set point<output id="oM"></output></label><input id="mid" type="range" min="80" max="145" value="95">
+  <div class="chips" style="margin-bottom:0"><button id="cl" type="button" aria-pressed="false">Clamp pressure</button><button id="cutb" type="button" aria-pressed="false">Cut baroreceptor nerves</button></div>
+  <div id="cw" hidden style="margin-top:10px"><label for="cp">Clamped mean pressure<output id="oC"></output></label><input id="cp" type="range" min="50" max="180" value="95"></div>
+ </div>
+</section>
+<style>
+.ch{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px 32px}.ch p{color:var(--mute);font-size:15px}.ch svg{width:100%;height:270px;display:block;margin-top:8px;overflow:visible}.ch svg text{font-size:13px;fill:var(--mute)}.wide{grid-column:1/-1}
+@media(max-width:620px){.ch{grid-template-columns:minmax(0,1fr)}}
+.note{border-top:1px solid var(--line)}.note p+p{margin-top:10px}
+</style>
+<section class="band ch">
+ <div><h2>Firing rises steeply around the set point</h2><p>Hypertension slides the whole curve right without changing its slope.</p><svg id="c1" role="img" aria-label="Baroreceptor firing against arterial pressure"></svg></div>
+ <div><h2>Vagal and sympathetic outputs move in opposite directions</h2><p>The shaded zone is where a pressure change alters output most.</p><svg id="c2" role="img" aria-label="Vagal and sympathetic activity against pressure"></svg></div>
+ <div class="wide"><h2>The reflex limits the pressure change</h2><p>Blue is mean pressure and orange is heart rate. Dashed: where pressure would sit if nerve activity stayed at its resting level. During a Valsalva the phases are marked 1 to 4; a dive is shaded.</p><svg id="c3" role="img" aria-label="Mean arterial pressure and heart rate over the last 60 seconds"></svg></div>
+</section>
+<section class="band note"><h2>What comes from your figures, and what is modelled</h2>
+<p>The firing curve is fitted to your first two figures (about 3% at 65, half at 95, full by 140 mm Hg). The vagal and sympathetic curves use points read by eye from the Berne and Levy figure.</p>
+<p>That third figure is centred near 160 mm Hg sinus pressure, not 95, so its curves do not line up with the other two. Here they are shifted to share the set point; the original scale runs along the top of the chart.</p>
+<p>Heart rate, stroke volume, resistance, spike count and response times are simplified teaching values, not patient predictions. “Weeks” of resetting are compressed into seconds. The Valsalva is modelled as 30 mm Hg of transmitted chest pressure, a fall in venous return that partly recovers during the strain, and a brief surge on release. The diving reflex is modelled as a direct drive to both nerve outputs; its size and timing are not from your figures, and falling oxygen is not modelled. The model omits hormones, kidneys and other receptors.</p></section>
+<script>{
+const $=i=>document.getElementById(i),cl=(x,a,b)=>Math.min(b,Math.max(a,x));
+/*MODEL*/
+const K=9.4,VP=[[60,6],[80,5.5],[100,5.5],[120,8],[140,24],[160,49],[180,77],[200,90],[220,95],[240,97]],SP=[[60,94],[80,94],[100,92.5],[120,87],[140,74],[160,51],[180,32],[200,28],[220,27.5],[240,27.5]];
+const tan=P=>{const d=P.slice(1).map((p,i)=>(p[1]-P[i][1])/(p[0]-P[i][0]));return P.map((_,i)=>i==0||i==P.length-1?0:d[i-1]*d[i]<=0?0:2*d[i-1]*d[i]/(d[i-1]+d[i]))};
+const VT=tan(VP),ST=tan(SP);
+const cub=(P,T,x)=>{if(x<=P[0][0])return P[0][1];const n=P.length-1;if(x>=P[n][0])return P[n][1];let i=0;while(x>P[i+1][0])i++;const h=P[i+1][0]-P[i][0],t=(x-P[i][0])/h,u=1-t;return P[i][1]*(1+2*t)*u*u+T[i]*h*t*u*u+P[i+1][1]*t*t*(3-2*t)-T[i+1]*h*t*t*u};
+const fire=(p,m)=>1/(1+Math.exp(-(p-m)/K)),vag=(p,m)=>cub(VP,VT,p-m+160),sym=(p,m)=>cub(SP,ST,p-m+160);
+const S={vol:100,res:100,mid:95,clamp:false,cp:95,cut:false,exp:'rest'};
+const X={P:95,v:49,s:51,sr:51,off:0,offT:0,weeks:0,val:0,im:0,pre:1,dive:0,dv:0};
+/* Diving reflex: 2 s rest, 30 s face immersion with breath held, then recovery. dv = trigeminal drive, 0 to 1 */
+const D1=32,DE=50,wet=()=>X.dive>2&&X.dive<D1;
+/* Valsalva: 2 s rest, 15 s strain (raised chest pressure im, falling venous return pre), then release */
+const V0=2,V1=17,VE=34,phase=t=>t<=V0?0:t<4?1:t<9?2:t<V1?3:t<19?4:t<VE?5:0;
+const sensed=()=>X.P+X.off;
+const hr=()=>72*Math.exp(.0075*(X.s-51)-.0065*(X.v-49)-.3*X.dv),sv=()=>70*X.pre*S.vol/100*(1+.003*(X.s-51)),tpr=()=>95/5.04*S.res/100*(1+.007*(X.sr-51))*(1+.3*X.dv);
+const cap=p=>p<150?p:150+35*(1-Math.exp(-(p-150)/35));
+function step(dt){
+ X.dv+=((wet()?1:0)-X.dv)*dt/2.5;
+ const q=S.cut?0:sensed(),v=Math.min(97,(S.cut?5.5:vag(q,S.mid))+25*X.dv),s=Math.min(97,(S.cut?94:sym(q,S.mid))+38*X.dv);
+ X.v+=(v-X.v)*dt/.7;X.s+=(s-X.s)*dt/2;X.sr+=(s-X.sr)*dt/8;
+ const st=X.val>V0&&X.val<V1,dm=((st?30:0)-X.im)*Math.min(1,dt/.3);X.im+=dm;X.pre+=((st?(X.val<8?.28:.46):X.val>=V1&&X.val<V1+5?1.3:1)-X.pre)*dt/(st?2:1.8);
+ const T=S.clamp?S.cp:cap(hr()*sv()/1000*tpr())+X.im;X.P+=(S.clamp?0:dm)+(T-X.P)*dt/(S.clamp?.4:1.5);
+ if(X.weeks>0){S.mid=cl(S.mid+(X.P-S.mid)*dt/5,80,145)}
+}
+/*END*/
+const EX=[['rest','Rest','A healthy resting state. Firing sits at half of maximum, the steepest part of its curve, so the reflex can respond equally to a rise or a fall. Watch the spikes bunch on each pressure upstroke.',{}],
+['stand','Stand up','Blood pools in the legs and venous return drops 25%. Pressure dips, firing falls, vagal activity withdraws and sympathetic activity rises. Heart rate and resistance bring most of the pressure back within seconds.',{vol:75}],
+['bleed','Haemorrhage','Volume drops by half. Firing thins to about two spikes per beat, clustered on the upstroke. Sympathetic activity and heart rate climb, yet pressure still ends up low: the reflex softens the fall but cannot replace lost blood.',{vol:50}],
+['mass','Carotid massage','For eight seconds the sinus is stretched as if pressure were 35 mm Hg higher. Firing jumps, vagal activity surges, and heart rate and true pressure fall.',{},'m'],
+['val','Valsalva manoeuvre','Get ready: a 15-second strain against a closed airway starts in two seconds.',{},'v'],
+['dive','Diving reflex','Get ready: the face goes into cold water, with the breath held, in two seconds.',{},'d'],
+['ht','Raise resistance','Resistance rises 37%. Pressure climbs only part of the way because the reflex slows the heart and dilates vessels. Now choose “Let weeks pass”.',{res:137}],
+['weeks','Let weeks pass','The set point drifts to whatever pressure it is exposed to. Once reset, firing returns to about 50% and the reflex defends the new pressure as if it were normal. If you raised resistance first, that is 130 mm Hg.',null,'w'],
+['treat','Treat reset hypertension','Starts from a set point of 130 and drops resistance to normal at once. The reflex reads the lower pressure as too low, so heart rate climbs and it pushes back toward 130.',{mid:130},'t']];
+$('exp').innerHTML=EX.map(e=>`<button type="button" data-e="${e[0]}">${e[1]}</button>`).join('');
+const VS=['','Phase 1, strain begins. Raised chest pressure squeezes the aorta, so arterial pressure jumps mechanically. Firing rises and heart rate dips briefly.',
+'Phase 2, early. Raised chest pressure blocks venous return, so stroke volume, pulse pressure and mean pressure fall. Firing drops off.',
+'Phase 2, late. The reflex answers: vagal activity withdraws, sympathetic activity rises, heart rate stays high and vessels constrict. With some venous return coming back too, pressure partly recovers despite the strain.',
+'Phase 3, release. The squeeze on the aorta vanishes, so pressure drops suddenly for a second or two. This is mechanical, not reflex.',
+'Phase 4, overshoot. Venous return floods back into vessels that are still constricted, so pressure climbs above rest. Firing jumps and the vagus slows the heart below its resting rate. Everything then settles.'];
+const DS=['','Face in cold water, breath held. The trigeminal nerve (V) signals the medulla directly. Unlike the baroreflex, vagal and sympathetic activity rise together: the vagus slows the heart while sympathetic nerves constrict vessels in skin, muscle and gut. This saves oxygen for the heart and brain. In the chart below, both dots leave their baroreflex curves.',
+'Face out, breathing again. The trigeminal drive fades, so heart rate rises, vessels relax and the baroreflex takes back control. Both dots return to their curves.'],dph=()=>X.dive<=2?0:X.dive<D1?1:2;
+let vp=0,dp=0;
+function ui(){
+ $('vol').value=S.vol;$('res').value=S.res;$('mid').value=S.mid;$('cp').value=S.cp;
+ $('oV').textContent=S.vol+'%';$('oR').textContent=S.res+'%';$('oM').textContent=Math.round(S.mid)+' mm Hg';$('oC').textContent=S.cp+' mm Hg';
+ $('cl').setAttribute('aria-pressed',S.clamp);$('cutb').setAttribute('aria-pressed',S.cut);$('cw').hidden=!S.clamp;$('load').disabled=S.clamp;$('cut').toggleAttribute('hidden',!S.cut);$('cut').style.display=S.cut?'':'none';
+ document.querySelectorAll('#exp button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.e==S.exp));
+ const e=EX.find(e=>e[0]==S.exp);vp=phase(X.val);dp=dph();
+ $('say').textContent=e?e[0]=='dive'&&(dp||X.dive==0)?DS[dp||2]:(e[0]=='val'&&(vp||X.val==0)?VS[vp||5]:e[2]):S.clamp?'Pressure is held where you set it, so the reflex cannot correct it. Compare the spike pattern at 65, 95 and 140 mm Hg with your first figure.':S.cut?'With no signal arriving, the medulla behaves as if pressure were zero. Sympathetic output goes to maximum and pressure climbs unopposed.':'Your own settings. Compare the solid and dashed lines in the pressure chart to see how much the reflex corrects.';
+}
+function settle(){X.val=X.im=X.dive=X.dv=0;X.pre=1;X.off=0;X.offT=0;X.weeks=0;for(let i=0;i<6000;i++)step(.02)}
+$('exp').onclick=e=>{const b=e.target.closest('button');if(!b)return;const x=EX.find(z=>z[0]==b.dataset.e);S.exp=x[0];X.offT=X.off=X.weeks=X.val=X.dive=0;
+ if(x[3])Object.assign(S,{vol:100,res:100,mid:95,clamp:false,cut:false},x[3]);
+ if(x[4]=='m'){X.off=35;X.offT=8}if(x[4]=='w'){S.clamp=S.cut=false;X.weeks=8}
+ if(x[4]=='d'){settle();X.dive=.001}
+ if(x[4]=='v'){settle();X.val=.001}
+ if(x[4]=='t'){S.res=137;settle();S.res=100}
+ ui();setPlay(true)};
+for(const k of['vol','res','mid','cp'])$(k).oninput=e=>{S[k]=+e.target.value;S.exp='';X.weeks=X.val=X.dive=0;ui();if(!on)still()};
+$('cl').onclick=()=>{S.clamp=!S.clamp;S.cp=Math.round(cl(X.P,50,180));S.exp='';X.weeks=X.val=X.dive=0;ui();if(!on)still()};
+$('cutb').onclick=()=>{S.cut=!S.cut;S.exp='';X.weeks=X.val=X.dive=0;ui();if(!on)still()};
+/* pulse shape */
+const WP=[[0,0],[.05,.45],[.11,.95],[.16,1],[.32,.74],[.37,.6],[.42,.66],[.6,.42],[.8,.18],[1,0]],WT=tan(WP),N=200,W=[...Array(N)].map((_,i)=>cub(WP,WT,i/N)),WM=W.reduce((a,b)=>a+b)/N;
+const wave=f=>W[Math.min(N-1,Math.floor(f*N))]-WM;
+let B={t0:0,T:.83,pp:40},now=0,buf=[],spk=[],tr=[],on=true;
+function beat(t){const T=60/hr(),pp=cl(40*sv()/70,15,60);B={t0:t,T,pp};if(S.cut)return;
+ const q=sensed(),f=fire(q,S.mid),n=f<.012?0:Math.max(1,Math.round(f*24*T));let c=0;
+ const C=W.map((w,i)=>{const d=Math.max(0,(W[(i+1)%N]-w)*N/T*pp);return c+=1/(1+Math.exp(-(q+pp*(w-WM)+.08*d-S.mid)/K))});
+ for(let j=0;j<n;j++){const g=(j+.5)/n*c;spk.push(t+C.findIndex(z=>z>=g)/N*T)}}
+const pNow=()=>X.P+B.pp*wave((now-B.t0)/B.T);
+function adv(dt){const k=Math.max(1,Math.ceil(dt/.005)),h=dt/k;for(let i=0;i<k;i++){now+=h;const m=X.weeks>0?20:1;for(let j=0;j<m;j++)step(h);
+  if(X.weeks>0){X.weeks-=h;if(X.weeks<=0)ui()}if(X.dive>0){X.dive+=h;if(X.dive>=DE)X.dive=0;else if(dph()!=dp)ui()}if(X.val>0){X.val+=h;if(X.val>=VE){X.val=0}else if(phase(X.val)!=vp)ui()}if(X.offT>0){X.offT-=h;if(X.offT<=0)X.off=0}
+  if(now-B.t0>=B.T)beat(B.t0+B.T);buf.push([now,pNow()]);
+  if(!tr.length||now-tr[tr.length-1][0]>.15)tr.push([now,X.P,S.clamp?S.cp:cap(95*X.pre*S.vol*S.res/1e4)+X.im,X.weeks>0,hr(),wet()?6:phase(X.val)])}
+ while(buf.length&&buf[0][0]<now-4)buf.shift();while(spk.length&&spk[0]<now-4)spk.shift();while(tr.length&&tr[0][0]<now-60)tr.shift()}
+/* drawing */
+const cv=$('scope'),g=cv.getContext('2d');
+function scope(){const r=devicePixelRatio||1,w=cv.clientWidth,h=cv.clientHeight;if(cv.width!=Math.round(w*r)||cv.height!=Math.round(h*r)){cv.width=Math.round(w*r);cv.height=Math.round(h*r)}
+ g.setTransform(r,0,0,r,0,0);g.fillStyle='#1f7cc4';g.fillRect(0,0,w,h);g.strokeStyle='#ffffff26';g.lineWidth=1;g.beginPath();for(let x=.5;x<w;x+=22){g.moveTo(x,0);g.lineTo(x,h)}for(let y=.5;y<h;y+=22){g.moveTo(0,y);g.lineTo(w,y)}g.stroke();
+ const L=46,x=t=>L+(t-now+3.5)/3.5*(w-L-10),pb=h*.62,y=p=>pb-(cl(p,30,210)-30)/180*(pb-34);
+ g.font='13px Archivo,Arial';g.fillStyle='#fff';g.fillText('Aortic pressure, mm Hg',L,20);g.fillText('Afferent nerve spikes',L,h*.62+26);for(const p of[50,100,150,200])g.fillText(p,10,y(p)+4);
+ g.strokeStyle='#ffee33';g.lineWidth=3;g.lineJoin='round';g.beginPath();let f=0;for(const[t,p]of buf)if(t>now-3.5){f++?g.lineTo(x(t),y(p)):g.moveTo(x(t),y(p))}g.stroke();
+ const b=h-18;g.lineWidth=2.5;g.beginPath();g.moveTo(L,b);g.lineTo(w-10,b);for(const t of spk)if(t>now-3.5&&t<=now){g.moveTo(x(t),b);g.lineTo(x(t),h*.62+36)}g.stroke();
+ if(X.val>V0&&X.val<V1){g.fillStyle='#fff';g.textAlign='right';g.fillText('Straining: '+Math.ceil(V1-X.val)+' s left',w-10,20);g.textAlign='left'}
+ if(wet()){g.fillStyle='#fff';g.textAlign='right';g.fillText('Face in water: '+Math.ceil(D1-X.dive)+' s left',w-10,20);g.textAlign='left'}
+ if(S.cut){g.fillStyle='#fff';g.fillText('Nerve cut: no signal reaches the medulla',L+8,h*.8)}}
+const NV=[['a1','#ffe94d',()=>S.cut?0:fire(sensed(),S.mid)],['a2','#ffe94d',()=>S.cut?0:fire(X.P,S.mid)],['t5','#9fe8ff',()=>X.dv],['v1','#ffd0cc',()=>X.v/100],['s1','#e6ffb0',()=>X.s/100],['s2','#e6ffb0',()=>X.s/100]].map(n=>({p:$(n[0]),c:n[1],f:n[2],l:$(n[0]).getTotalLength(),d:[],a:0}));
+function anat(dt){const p=pNow(),k=(p-95)*.11,q=(p+X.off-95)*.11;
+ $('ao').style.strokeWidth=38+k;$('aoi').style.strokeWidth=29+k;$('ca').style.strokeWidth=20+k*.5;$('cai').style.strokeWidth=13+k*.5;$('si').setAttribute('rx',cl(15+q,8,30));
+ const f=(now-B.t0)/B.T,z=1-.09*Math.sin(Math.PI*cl(f/.36,0,1));$('he').setAttribute('transform',`translate(${175*(1-z)} ${318*(1-z)}) scale(${z})`);
+ $('lu').setAttribute('r',cl(24*Math.pow(tpr()/18.85,-.45),12,34));
+ $('tri').setAttribute('opacity',X.dv>.03?Math.min(1,X.dv*3).toFixed(2):0);let o='';for(const n of NV){n.a+=dt*n.f()*9;while(n.a>1){n.a--;n.d.push(0)}n.d=n.d.map(d=>d+dt*130).filter(d=>d<n.l);for(const d of n.d){const c=n.p.getPointAtLength(d);o+=`<circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="4.5" fill="${n.c}"/>`}}$('dots').innerHTML=o}
+const tx=(x,y,t,a='middle',c)=>`<text x="${x}" y="${y}" text-anchor="${a}"${c?` style="fill:${c};font-weight:700"`:''}>${t}</text>`,ln=(a,b,c,d,s,e='')=>`<line x1="${a}" y1="${b}" x2="${c}" y2="${d}" stroke="${s}" ${e}/>`;
+function curves(){for(const id of['c1','c2']){const v=$(id),w=v.clientWidth,h=270,L=42,R=w-8,T=id=='c2'?40:14,D=h-44,x=p=>L+(p-40)/150*(R-L),y=q=>D-q/100*(D-T);
+ const pth=(f,c,e='')=>{let d='';for(let p=40;p<=190;p+=2)d+=(d?'L':'M')+x(p).toFixed(1)+' '+y(f(p)).toFixed(1);return`<path d="${d}" fill="none" stroke="${c}" stroke-width="3" ${e}/>`};
+ let o='';if(id=='c2'){const a=x(Math.max(40,S.mid-60)),b=x(Math.min(190,S.mid+20));o+=`<rect x="${a}" y="${T}" width="${b-a}" height="${D-T}" fill="var(--blue)" opacity=".1"/>`;for(const q of[100,140,180,220]){const z=q-160+S.mid;if(z>45&&z<186)o+=tx(x(z),T-6,q)+ln(x(z),T-3,x(z),T+3,'var(--mute)')}o+=tx(L,12,'Sinus pressure in the original figure','start')}
+ for(const q of[0,50,100])o+=ln(L,y(q),R,y(q),'var(--line)')+tx(L-6,y(q)+4,q+'%','end');for(const p of[50,100,150])o+=tx(x(p),D+18,p);o+=tx((L+R)/2,h-6,'Arterial pressure, mm Hg');
+ const m=S.mid,q=cl(sensed(),40,190),hot=m>98,c=hot?'var(--org)':'var(--blue)';
+ if(id=='c1'){if(Math.abs(m-95)>3)o+=pth(p=>fire(p,95)*100,'var(--blue)','stroke-dasharray="5 5" opacity=".75"')+tx(x(95)-10,y(62),'Normal','end','var(--blue)');
+  o+=pth(p=>fire(p,m)*100,c)+ln(x(m),y(50),x(m),D,c,'stroke-dasharray="4 4" stroke-width="2"')+tx(x(m)+7,D-8,'Set point '+Math.round(m),'start',c);
+  if(!S.cut)o+=`<circle cx="${x(q)}" cy="${y(fire(q,m)*100)}" r="8" fill="${c}" stroke="var(--bg)" stroke-width="3"/>`}
+ else{o+=pth(p=>vag(p,m),'var(--vag)')+pth(p=>sym(p,m),'var(--sym)')+tx(x(188),y(15),'Sympathetic','end','var(--sym)')+tx(x(188),y(68),'Vagal','end','var(--vag)');
+  const e=S.cut?41:q;o+=`<circle cx="${x(e)}" cy="${y(X.v)}" r="8" fill="var(--vag)" stroke="var(--bg)" stroke-width="3"/><circle cx="${x(e)}" cy="${y(X.s)}" r="8" fill="var(--sym)" stroke="var(--bg)" stroke-width="3"/>`}
+ v.innerHTML=o}
+ const v=$('c3'),w=v.clientWidth,h=270,L=42,R=w-60,T=12,D=h-44,x=t=>R-(now-t)/60*(R-L),y=p=>D-(cl(p,40,200)-40)/160*(D-T);let o='';
+ for(const p of[50,100,150,200])o+=ln(L,y(p),R,y(p),'var(--line)')+tx(L-6,y(p)+4,p,'end');for(const s of[60,40,20,0])o+=tx(x(now-s),D+18,s?s+' s ago':'now');o+=tx((L+R)/2,h-6,'Pressure, mm Hg, and heart rate, beats/min');
+ for(let i=0;i<tr.length;){let j=i;while(j<tr.length&&tr[j][5]==tr[i][5])j++;const k=tr[i][5];if(k){const a=x(tr[i][0]),b=x(tr[Math.min(j,tr.length-1)][0]);o+=`<rect x="${a}" y="${T}" width="${Math.max(1,b-a)}" height="${D-T}" fill="var(--blue)" opacity="${k%2?.17:.08}"/>`;if(b-a>7)o+=tx((a+b)/2,T+16,['','1','2a','2b','3','4','dive'][k],'middle','var(--ink)')}i=j}
+ const wk=tr.filter(t=>t[3]);if(wk.length){const a=x(wk[0][0]),b=x(wk[wk.length-1][0]);o+=`<rect x="${a}" y="${T}" width="${Math.max(1,b-a)}" height="${D-T}" fill="var(--org)" opacity=".16"/>`+(b-a>50?tx((a+b)/2,T+16,'weeks'):'')}
+ const pl=(i,c,e)=>`<polyline points="${tr.map(t=>x(t[0]).toFixed(1)+','+y(t[i]).toFixed(1)).join(' ')}" fill="none" stroke="${c}" ${e}/>`;
+ if(tr.length){const l=tr[tr.length-1];o+=pl(2,'var(--mute)','stroke-width="2" stroke-dasharray="6 5"')+pl(1,'var(--blue)','stroke-width="3.5"');o+=pl(4,'var(--org)','stroke-width="2.5"');let a=y(l[1])+5,b=y(l[4])+5;if(Math.abs(a-b)<16){const m=(a+b)/2,u=a<=b?-8:8;a=m+u;b=m-u}o+=tx(R+6,a,'BP '+Math.round(l[1]),'start','var(--blue)')+tx(R+6,b,'HR '+Math.round(l[4]),'start','var(--org)')}
+ v.innerHTML=o;
+ const num=(id,v,rest,u)=>{const r=Math.round(v),d=r-rest;$(id).textContent=r+u+(d>1?' ↑':d<-1?' ↓':'')};
+ num('nM',X.P,95,'');num('nF',S.cut?0:fire(sensed(),S.mid)*100,50,'%');num('nV',X.v,49,'%');num('nS',X.s,51,'%');num('nH',hr(),72,'');
+ if(X.weeks>0){$('mid').value=S.mid;$('oM').textContent=Math.round(S.mid)+' mm Hg'}}
+function draw(dt){scope();anat(dt);curves()}
+function still(){settle();adv(4.5);draw(0)}
+let last=0,acc=0;
+function loop(t){if(!on)return;const dt=Math.min(.05,(t-last)/1000||0);last=t;adv(dt);scope();anat(dt);acc+=dt;if(acc>.07){acc=0;curves()}requestAnimationFrame(loop)}
+function setPlay(v){const was=on;on=v;$('play').textContent=on?'Pause':'Play';if(on&&!was){last=performance.now();requestAnimationFrame(loop)}}
+$('play').onclick=()=>setPlay(!on);
+const hot=window.claude?.hot;hot?.snapshot?.(()=>({S,X}));
+function start(d){if(d?.S){Object.assign(S,d.S);Object.assign(X,d.X)}ui();beat(0);adv(12);draw(0);on=false;if(matchMedia('(prefers-reduced-motion:reduce)').matches)setPlay(false);else setPlay(true)}
+const ro=new ResizeObserver(()=>{if(!on)draw(0)});ro.observe(cv);
+hot?.ready?hot.ready(start):start(hot?.data);
+}</script></body></html>
